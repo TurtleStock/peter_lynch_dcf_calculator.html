@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>彼得·林奇估值计算器 · 乌龟美股</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;400;600;700&family=DM+Mono:wght@300;400;500&family=Playfair+Display:ital,wght@0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #0a1628;
+    --navy-mid: #112240;
+    --navy-light: #1a2f4e;
+    --gold: #c9a84c;
+    --gold-light: #e8c97a;
+    --gold-dim: #7a6230;
+    --cream: #f5f0e8;
+    --cream-dim: #d4cbb8;
+    --red: #e05c5c;
+    --green: #4caf82;
+    --text: #e8dcc8;
+    --text-dim: #8a7f6e;
+    --border: rgba(201,168,76,0.2);
+    --border-bright: rgba(201,168,76,0.5);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--navy);
+    color: var(--text);
+    font-family: 'Noto Serif SC', serif;
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: 
+      linear-gradient(rgba(201,168,76,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(201,168,76,0.04) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body::after {
+    content: '';
+    position: fixed;
+    top: -50%;
+    right: -20%;
+    width: 600px;
+    height: 600px;
+    background: radial-gradient(circle, rgba(201,168,76,0.06) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 20px 80px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Header */
+  header {
+    text-align: center;
+    margin-bottom: 48px;
+    padding-bottom: 32px;
+    border-bottom: 1px solid var(--border);
+    position: relative;
+  }
+
+  .logo-tag {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    color: var(--gold-dim);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  h1 {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(26px, 5vw, 38px);
+    font-weight: 700;
+    color: var(--cream);
+    line-height: 1.2;
+    margin-bottom: 8px;
+  }
+
+  h1 span {
+    color: var(--gold);
+    font-style: italic;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--text-dim);
+    letter-spacing: 1px;
+    margin-top: 12px;
+    font-weight: 300;
+  }
+
+  .gold-line {
+    width: 60px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin: 20px auto 0;
+  }
+
+  /* Method toggle */
+  .method-toggle {
+    display: flex;
+    background: var(--navy-mid);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    margin-bottom: 32px;
+    overflow: hidden;
+  }
+
+  .method-btn {
+    flex: 1;
+    padding: 14px 16px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-family: 'Noto Serif SC', serif;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all 0.25s;
+    border-right: 1px solid var(--border);
+    position: relative;
+    letter-spacing: 0.5px;
+  }
+  .method-btn:last-child { border-right: none; }
+  .method-btn.active {
+    background: rgba(201,168,76,0.1);
+    color: var(--gold);
+  }
+  .method-btn.active::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    left: 0; right: 0;
+    height: 2px;
+    background: var(--gold);
+  }
+  .method-btn:hover:not(.active) { color: var(--cream); background: rgba(255,255,255,0.03); }
+
+  /* Panels */
+  .panel { display: none; }
+  .panel.active { display: block; animation: fadeIn 0.3s ease; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+  /* Section */
+  .section {
+    background: var(--navy-mid);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 28px;
+    margin-bottom: 20px;
+  }
+
+  .section-title {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--gold);
+    font-weight: 400;
+    margin-bottom: 24px;
+    font-family: 'DM Mono', monospace;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-title::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  /* Input groups */
+  .input-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 20px;
+  }
+
+  .input-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  label {
+    font-size: 12px;
+    color: var(--text-dim);
+    letter-spacing: 0.5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  label .hint {
+    font-size: 10px;
+    color: var(--gold-dim);
+    font-family: 'DM Mono', monospace;
+    cursor: help;
+    border-bottom: 1px dashed var(--gold-dim);
+  }
+
+  .input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+
+  input[type="number"] {
+    width: 100%;
+    background: var(--navy);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 10px 40px 10px 14px;
+    color: var(--cream);
+    font-family: 'DM Mono', monospace;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s;
+    -moz-appearance: textfield;
+  }
+  input[type="number"]::-webkit-inner-spin-button { display: none; }
+  input[type="number"]:focus { border-color: var(--gold); }
+
+  .unit {
+    position: absolute;
+    right: 12px;
+    color: var(--text-dim);
+    font-size: 11px;
+    font-family: 'DM Mono', monospace;
+    pointer-events: none;
+  }
+
+  /* Slider */
+  .slider-wrap {
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  input[type="range"] {
+    flex: 1;
+    -webkit-appearance: none;
+    height: 2px;
+    background: var(--border-bright);
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--gold);
+    cursor: pointer;
+    box-shadow: 0 0 8px rgba(201,168,76,0.4);
+    transition: transform 0.15s;
+  }
+  input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
+
+  .slider-val {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--gold);
+    min-width: 38px;
+    text-align: right;
+  }
+
+  /* Result card */
+  .result-card {
+    background: linear-gradient(135deg, rgba(201,168,76,0.08) 0%, rgba(10,22,40,0) 60%);
+    border: 1px solid var(--border-bright);
+    border-radius: 4px;
+    padding: 32px 28px;
+    margin-top: 20px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .result-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0;
+    width: 3px; height: 100%;
+    background: linear-gradient(180deg, var(--gold), transparent);
+  }
+
+  .result-label {
+    font-size: 11px;
+    letter-spacing: 3px;
+    color: var(--gold-dim);
+    text-transform: uppercase;
+    font-family: 'DM Mono', monospace;
+    margin-bottom: 8px;
+  }
+
+  .result-price {
+    font-family: 'Playfair Display', serif;
+    font-size: clamp(40px, 8vw, 64px);
+    font-weight: 700;
+    color: var(--gold-light);
+    line-height: 1;
+    margin-bottom: 6px;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .result-price.pulse {
+    animation: pricePulse 0.4s ease;
+  }
+
+  @keyframes pricePulse {
+    0% { opacity: 0.4; transform: scale(0.97); }
+    100% { opacity: 1; transform: scale(1); }
+  }
+
+  .result-sub {
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-top: 16px;
+    line-height: 1.8;
+  }
+
+  .result-sub strong { color: var(--cream); }
+
+  /* Verdict */
+  .verdict {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 3px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 16px;
+    letter-spacing: 0.5px;
+    transition: all 0.3s;
+  }
+
+  .verdict.buy { background: rgba(76,175,130,0.15); border: 1px solid rgba(76,175,130,0.4); color: var(--green); }
+  .verdict.hold { background: rgba(201,168,76,0.12); border: 1px solid rgba(201,168,76,0.4); color: var(--gold); }
+  .verdict.overvalued { background: rgba(224,92,92,0.12); border: 1px solid rgba(224,92,92,0.4); color: var(--red); }
+
+  .verdict-dot { width: 7px; height: 7px; border-radius: 50%; }
+  .buy .verdict-dot { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .hold .verdict-dot { background: var(--gold); box-shadow: 0 0 6px var(--gold); }
+  .overvalued .verdict-dot { background: var(--red); box-shadow: 0 0 6px var(--red); }
+
+  /* Value range bar */
+  .range-bar-wrap {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .range-bar-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 12px;
+    font-family: 'DM Mono', monospace;
+    letter-spacing: 1px;
+  }
+
+  .range-bar {
+    position: relative;
+    height: 8px;
+    background: var(--navy);
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    margin-bottom: 8px;
+    overflow: visible;
+  }
+
+  .range-fill {
+    position: absolute;
+    top: 0; left: 0;
+    height: 100%;
+    background: linear-gradient(90deg, var(--red), var(--gold), var(--green));
+    border-radius: 4px;
+    transition: width 0.5s cubic-bezier(0.4,0,0.2,1);
+  }
+
+  .range-marker {
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--navy-mid);
+    border: 2px solid var(--gold);
+    box-shadow: 0 0 10px rgba(201,168,76,0.6);
+    transition: left 0.5s cubic-bezier(0.4,0,0.2,1);
+    z-index: 2;
+  }
+
+  .range-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    font-family: 'DM Mono', monospace;
+    color: var(--text-dim);
+    margin-top: 6px;
+  }
+
+  /* DCF breakdown table */
+  .breakdown {
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+
+  .breakdown-title {
+    font-size: 10px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    font-family: 'DM Mono', monospace;
+    margin-bottom: 14px;
+  }
+
+  .breakdown-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(201,168,76,0.06);
+    font-size: 13px;
+  }
+  .breakdown-row:last-child { border-bottom: none; }
+
+  .breakdown-row .bkey { color: var(--text-dim); }
+  .breakdown-row .bval {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--cream);
+  }
+
+  /* Tooltip */
+  .tooltip-wrap { position: relative; display: inline-block; }
+  .tooltip-wrap .tip {
+    position: absolute;
+    bottom: 130%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--navy-light);
+    border: 1px solid var(--border-bright);
+    color: var(--cream-dim);
+    font-size: 11px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    width: 220px;
+    line-height: 1.6;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+    z-index: 10;
+    text-align: center;
+  }
+  .tooltip-wrap:hover .tip { opacity: 1; }
+
+  /* Footer */
+  footer {
+    text-align: center;
+    margin-top: 48px;
+    padding-top: 24px;
+    border-top: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 11px;
+    letter-spacing: 0.5px;
+    line-height: 1.8;
+    font-family: 'DM Mono', monospace;
+  }
+
+  footer strong { color: var(--gold-dim); }
+
+  /* Share button */
+  .share-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+    padding: 8px 18px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 12px;
+    font-family: 'DM Mono', monospace;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 1px;
+  }
+  .share-btn:hover { border-color: var(--gold-dim); color: var(--gold); }
+  .share-btn.copied { border-color: var(--green); color: var(--green); }
+
+  /* PEG explainer */
+  .peg-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: rgba(201,168,76,0.08);
+    border: 1px solid var(--border);
+    border-radius: 2px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--gold);
+    margin-top: 10px;
+  }
+
+  .peg-badge .peg-num {
+    font-size: 16px;
+    font-weight: 500;
+  }
+
+  .note-box {
+    background: rgba(201,168,76,0.04);
+    border-left: 2px solid var(--gold-dim);
+    padding: 12px 16px;
+    margin-top: 16px;
+    font-size: 12px;
+    color: var(--text-dim);
+    line-height: 1.8;
+    border-radius: 0 3px 3px 0;
+  }
+  .note-box a { color: var(--gold-dim); text-decoration: none; }
+
+  @media (max-width: 600px) {
+    .container { padding: 20px 14px 60px; }
+    .section { padding: 20px 16px; }
+    .result-card { padding: 24px 18px; }
+    .input-grid { grid-template-columns: 1fr; gap: 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <header>
+    <span class="logo-tag">乌龟美股 · 会员工具</span>
+    <h1>彼得·林奇 <span>估值计算器</span></h1>
+    <p class="subtitle">Peter Lynch Valuation Framework · 反向估值 · 合理价格计算</p>
+    <div class="gold-line"></div>
+  </header>
+
+  <div class="method-toggle">
+    <button class="method-btn active" onclick="switchPanel('lynch')">① 林奇法（PEG）</button>
+    <button class="method-btn" onclick="switchPanel('dcf')">② 反向 DCF</button>
+    <button class="method-btn" onclick="switchPanel('combined')">③ 综合对比</button>
+  </div>
+
+  <!-- ===== PANEL 1: Lynch PEG ===== -->
+  <div class="panel active" id="panel-lynch">
+    <div class="section">
+      <div class="section-title">基本输入</div>
+      <div class="input-grid">
+        <div class="input-group">
+          <label>
+            股票代码
+            <span class="hint tooltip-wrap">可选<span class="tip">仅作标识用，不影响计算</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="text" id="lynch-ticker" placeholder="META" maxlength="8"
+              style="padding:10px 14px; font-size:15px; width:100%; background:var(--navy); border:1px solid var(--border); border-radius:3px; color:var(--cream); font-family:'DM Mono',monospace; outline:none;"
+              oninput="updateLynch()">
+          </div>
+        </div>
+        <div class="input-group">
+          <label>
+            当前股价 (Current Price)
+            <span class="hint tooltip-wrap">?<span class="tip">股票现在的交易价格，美元</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="number" id="lynch-price" value="560" min="1" oninput="updateLynch()">
+            <span class="unit">$</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>
+            当前 EPS（TTM）
+            <span class="hint tooltip-wrap">?<span class="tip">过去12个月每股收益，用TTM或最新年度数据</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="number" id="lynch-eps" value="23.86" step="0.01" oninput="updateLynch()">
+            <span class="unit">$</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>
+            预期盈利增长率
+            <span class="hint tooltip-wrap">?<span class="tip">未来3-5年年化盈利增长率。林奇常用分析师共识预期，META约~16-20%</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="number" id="lynch-growth" value="18" min="1" max="50" oninput="syncSlider('lynch-growth', 'slider-lynch-growth'); updateLynch()">
+            <span class="unit">%</span>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="slider-lynch-growth" min="1" max="50" value="18" oninput="syncInput('slider-lynch-growth','lynch-growth'); updateLynch()">
+            <span class="slider-val" id="sv-lynch-growth">18%</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="note-box" style="margin-top:20px">
+        <strong style="color:var(--gold-dim)">林奇法核心逻辑：</strong>
+        一只合理定价的股票，其 <strong style="color:var(--cream)">P/E ≈ 增长率</strong>（PEG = 1）。
+        若 PEG &lt; 1，股票被低估；PEG &gt; 1，股票被高估。
+        计算公式：<strong style="color:var(--cream)">合理价格 = EPS × 增长率</strong>（增长率用百分比数字，非小数）
+      </div>
+    </div>
+
+    <div class="result-card">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
+        <div>
+          <div class="result-label">林奇合理价格</div>
+          <div class="result-price" id="lynch-fair-price">$429.48</div>
+          <div id="lynch-verdict" class="verdict overvalued">
+            <div class="verdict-dot"></div>
+            <span>偏贵</span>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div class="peg-badge">
+            PEG = <span class="peg-num" id="lynch-peg-val">2.00</span>
+          </div>
+          <div style="font-size:11px; color:var(--text-dim); margin-top:8px; font-family:'DM Mono',monospace;">
+            当前 P/E：<span id="lynch-pe">--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="range-bar-wrap">
+        <div class="range-bar-label">价格位置（悲观 ↔ 合理 ↔ 乐观区间）</div>
+        <div class="range-bar">
+          <div class="range-fill" id="lynch-range-fill" style="width:60%"></div>
+          <div class="range-marker" id="lynch-range-marker" style="left:60%"></div>
+        </div>
+        <div class="range-labels">
+          <span id="lynch-bar-low">--</span>
+          <span style="color:var(--gold-dim)">合理价</span>
+          <span id="lynch-bar-high">--</span>
+        </div>
+      </div>
+
+      <div class="breakdown">
+        <div class="breakdown-title">计算明细</div>
+        <div class="breakdown-row"><span class="bkey">EPS（TTM）</span><span class="bval" id="bd-eps">$23.86</span></div>
+        <div class="breakdown-row"><span class="bkey">预期增长率</span><span class="bval" id="bd-growth">18%</span></div>
+        <div class="breakdown-row"><span class="bkey">合理 P/E（= 增长率）</span><span class="bval" id="bd-pe-fair">18×</span></div>
+        <div class="breakdown-row"><span class="bkey">林奇合理价格</span><span class="bval" id="bd-fair">$429.48</span></div>
+        <div class="breakdown-row"><span class="bkey">当前价格</span><span class="bval" id="bd-current">$560</span></div>
+        <div class="breakdown-row"><span class="bkey">溢价/折价</span><span class="bval" id="bd-premium" style="color:var(--red)">+30.4%</span></div>
+      </div>
+
+      <button class="share-btn" onclick="copyResult('lynch')">📋 复制结果</button>
+    </div>
+  </div>
+
+  <!-- ===== PANEL 2: Reverse DCF ===== -->
+  <div class="panel" id="panel-dcf">
+    <div class="section">
+      <div class="section-title">DCF 基本假设</div>
+      <div class="input-grid">
+        <div class="input-group">
+          <label>
+            当前股价
+            <span class="hint tooltip-wrap">?<span class="tip">股票现在的交易价格</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="number" id="dcf-price" value="560" min="1" oninput="updateDCF()">
+            <span class="unit">$</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>
+            当前 EPS（TTM）
+            <span class="hint tooltip-wrap">?<span class="tip">过去12个月每股收益</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="number" id="dcf-eps" value="23.86" step="0.01" oninput="updateDCF()">
+            <span class="unit">$</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>
+            折现率（要求回报率）
+            <span class="hint tooltip-wrap">?<span class="tip">你期望的最低年化回报率，通常用10%（市场长期平均）</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="number" id="dcf-discount" value="10" min="5" max="20" step="0.5" oninput="syncSlider('dcf-discount','slider-dcf-discount'); updateDCF()">
+            <span class="unit">%</span>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="slider-dcf-discount" min="5" max="20" step="0.5" value="10" oninput="syncInput('slider-dcf-discount','dcf-discount'); updateDCF()">
+            <span class="slider-val" id="sv-dcf-discount">10%</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>
+            永续增长率（Terminal）
+            <span class="hint tooltip-wrap">?<span class="tip">10年后的永续增长率，通常用2-3%（接近GDP增长）</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="number" id="dcf-terminal" value="3" min="0" max="6" step="0.5" oninput="syncSlider('dcf-terminal','slider-dcf-terminal'); updateDCF()">
+            <span class="unit">%</span>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="slider-dcf-terminal" min="0" max="6" step="0.5" value="3" oninput="syncInput('slider-dcf-terminal','dcf-terminal'); updateDCF()">
+            <span class="slider-val" id="sv-dcf-terminal">3%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">反向 DCF — 市场隐含增长率</div>
+      <p style="font-size:12px; color:var(--text-dim); margin-bottom:20px; line-height:1.8;">
+        反向DCF的逻辑：<strong style="color:var(--cream)">不是预测股价，而是问「当前股价隐含了多少增长预期」</strong>，再判断这个预期是否合理。
+      </p>
+
+      <div class="input-grid">
+        <div class="input-group">
+          <label>
+            高速增长期（年）
+            <span class="hint tooltip-wrap">?<span class="tip">通常设为10年，假设公司在这段时间保持高增长</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="number" id="dcf-years" value="10" min="5" max="15" oninput="updateDCF()">
+            <span class="unit">年</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>
+            终值 P/E 倍数
+            <span class="hint tooltip-wrap">?<span class="tip">10年后给公司的估值倍数，成熟大盘股通常15-20×</span></span>
+          </label>
+          <div class="input-wrap">
+            <input type="number" id="dcf-terminal-pe" value="18" min="10" max="30" oninput="syncSlider('dcf-terminal-pe','slider-dcf-terminal-pe'); updateDCF()">
+            <span class="unit">×</span>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="slider-dcf-terminal-pe" min="10" max="30" value="18" oninput="syncInput('slider-dcf-terminal-pe','dcf-terminal-pe'); updateDCF()">
+            <span class="slider-val" id="sv-dcf-terminal-pe">18×</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-card">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px;">
+        <div>
+          <div class="result-label">市场隐含年化增长率</div>
+          <div class="result-price" id="dcf-implied-growth" style="color:var(--gold-light)">18.3%</div>
+          <div id="dcf-verdict" class="verdict hold">
+            <div class="verdict-dot"></div>
+            <span>增长预期偏高，需验证</span>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div style="font-size:11px; color:var(--text-dim); font-family:'DM Mono',monospace; line-height:1.8;">
+            内在价值（你认为合理增长率下）<br>
+            <span style="font-size:20px; color:var(--cream); font-family:'Playfair Display',serif;" id="dcf-intrinsic">--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="breakdown">
+        <div class="breakdown-title">情景分析</div>
+        <div class="breakdown-row">
+          <span class="bkey">悲观情景（增长率 -30%）</span>
+          <span class="bval" id="dcf-bear">--</span>
+        </div>
+        <div class="breakdown-row">
+          <span class="bkey">基准情景（你的预期增长率）</span>
+          <span class="bval" id="dcf-base">--</span>
+        </div>
+        <div class="breakdown-row">
+          <span class="bkey">乐观情景（增长率 +30%）</span>
+          <span class="bval" id="dcf-bull">--</span>
+        </div>
+        <div class="breakdown-row">
+          <span class="bkey">当前股价</span>
+          <span class="bval" id="dcf-price-show">$560</span>
+        </div>
+        <div class="breakdown-row">
+          <span class="bkey">基准情景安全边际</span>
+          <span class="bval" id="dcf-margin" style="color:var(--gold)">--</span>
+        </div>
+      </div>
+
+      <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--border);">
+        <div class="breakdown-title">自定义：你认为合理的增长率</div>
+        <div class="input-grid" style="margin-top:12px;">
+          <div class="input-group">
+            <label>你的预期增长率</label>
+            <div class="input-wrap">
+              <input type="number" id="dcf-your-growth" value="18" min="1" max="50" oninput="syncSlider('dcf-your-growth','slider-dcf-your-growth'); updateDCF()">
+              <span class="unit">%</span>
+            </div>
+            <div class="slider-wrap">
+              <input type="range" id="slider-dcf-your-growth" min="1" max="50" value="18" oninput="syncInput('slider-dcf-your-growth','dcf-your-growth'); updateDCF()">
+              <span class="slider-val" id="sv-dcf-your-growth">18%</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <button class="share-btn" onclick="copyResult('dcf')">📋 复制结果</button>
+    </div>
+  </div>
+
+  <!-- ===== PANEL 3: Combined ===== -->
+  <div class="panel" id="panel-combined">
+    <div class="section">
+      <div class="section-title">综合输入（META 默认值）</div>
+      <div class="input-grid">
+        <div class="input-group">
+          <label>当前股价</label>
+          <div class="input-wrap">
+            <input type="number" id="comb-price" value="560" min="1" oninput="updateCombined()">
+            <span class="unit">$</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>EPS（TTM）</label>
+          <div class="input-wrap">
+            <input type="number" id="comb-eps" value="23.86" step="0.01" oninput="updateCombined()">
+            <span class="unit">$</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>预期增长率（分析师共识）</label>
+          <div class="input-wrap">
+            <input type="number" id="comb-growth" value="18" oninput="syncSlider('comb-growth','slider-comb-growth'); updateCombined()">
+            <span class="unit">%</span>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="slider-comb-growth" min="5" max="40" value="18" oninput="syncInput('slider-comb-growth','comb-growth'); updateCombined()">
+            <span class="slider-val" id="sv-comb-growth">18%</span>
+          </div>
+        </div>
+        <div class="input-group">
+          <label>折现率</label>
+          <div class="input-wrap">
+            <input type="number" id="comb-discount" value="10" step="0.5" oninput="syncSlider('comb-discount','slider-comb-discount'); updateCombined()">
+            <span class="unit">%</span>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="slider-comb-discount" min="5" max="15" step="0.5" value="10" oninput="syncInput('slider-comb-discount','comb-discount'); updateCombined()">
+            <span class="slider-val" id="sv-comb-discount">10%</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="result-card">
+      <div class="result-label" style="margin-bottom:20px;">双框架估值对比</div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px;">
+        <div style="padding:20px; background:rgba(10,22,40,0.6); border:1px solid var(--border); border-radius:4px;">
+          <div style="font-size:10px; letter-spacing:2px; color:var(--gold-dim); font-family:'DM Mono',monospace; margin-bottom:8px;">林奇法</div>
+          <div style="font-family:'Playfair Display',serif; font-size:32px; color:var(--gold-light);" id="comb-lynch-price">--</div>
+          <div style="font-size:11px; color:var(--text-dim); margin-top:6px; font-family:'DM Mono',monospace;" id="comb-lynch-peg">PEG --</div>
+        </div>
+        <div style="padding:20px; background:rgba(10,22,40,0.6); border:1px solid var(--border); border-radius:4px;">
+          <div style="font-size:10px; letter-spacing:2px; color:var(--gold-dim); font-family:'DM Mono',monospace; margin-bottom:8px;">反向DCF</div>
+          <div style="font-family:'Playfair Display',serif; font-size:32px; color:var(--gold-light);" id="comb-dcf-price">--</div>
+          <div style="font-size:11px; color:var(--text-dim); margin-top:6px; font-family:'DM Mono',monospace;" id="comb-dcf-implied">隐含增长 --</div>
+        </div>
+      </div>
+
+      <div style="padding:20px; background:rgba(201,168,76,0.05); border:1px solid var(--border-bright); border-radius:4px;">
+        <div style="font-size:10px; letter-spacing:2px; color:var(--gold-dim); font-family:'DM Mono',monospace; margin-bottom:12px;">综合结论</div>
+        <div style="font-size:24px; color:var(--cream); font-family:'Playfair Display',serif; margin-bottom:8px;">
+          保守买入价：<span id="comb-conservative" style="color:var(--gold-light)">--</span>
+        </div>
+        <div style="font-size:13px; color:var(--text-dim); line-height:1.8;" id="comb-conclusion">--</div>
+        <div id="comb-verdict" class="verdict hold" style="margin-top:12px;">
+          <div class="verdict-dot"></div>
+          <span>计算中...</span>
+        </div>
+      </div>
+
+      <div class="breakdown" style="margin-top:20px;">
+        <div class="breakdown-title">价格区间总览</div>
+        <div class="breakdown-row"><span class="bkey">林奇合理价格</span><span class="bval" id="comb-b-lynch">--</span></div>
+        <div class="breakdown-row"><span class="bkey">DCF内在价值（基准）</span><span class="bval" id="comb-b-dcf">--</span></div>
+        <div class="breakdown-row"><span class="bkey">两法均值</span><span class="bval" id="comb-b-avg">--</span></div>
+        <div class="breakdown-row"><span class="bkey">建议买入价（均值×0.85）</span><span class="bval" id="comb-b-buy" style="color:var(--green)">--</span></div>
+        <div class="breakdown-row"><span class="bkey">当前股价</span><span class="bval" id="comb-b-price">--</span></div>
+        <div class="breakdown-row"><span class="bkey">距建议买入价</span><span class="bval" id="comb-b-gap">--</span></div>
+      </div>
+
+      <button class="share-btn" onclick="copyResult('combined')">📋 复制结果</button>
+    </div>
+  </div>
+
+  <footer>
+    <strong>乌龟美股 · 会员专属工具</strong><br>
+    本工具仅供学习参考，不构成投资建议。估值是艺术，不是精确科学。<br>
+    所有输入数据请自行核实。投资有风险，入市须谨慎。
+  </footer>
+
+</div>
+
+<script>
+// ── Utility ──────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const fmt = (n, prefix='$') => n == null || isNaN(n) ? '--' : `${prefix}${n.toFixed(2)}`;
+const fmtPct = n => isNaN(n) ? '--' : `${n > 0 ? '+' : ''}${n.toFixed(1)}%`;
+
+function syncSlider(inputId, sliderId) {
+  const v = parseFloat($(inputId).value);
+  if (!isNaN(v)) {
+    $(sliderId).value = v;
+    const svId = 'sv-' + sliderId.replace('slider-', '');
+    const svEl = $(svId);
+    if (svEl) svEl.textContent = inputId.includes('pe') ? `${v}×` : `${v}%`;
+  }
+}
+
+function syncInput(sliderId, inputId) {
+  const v = $(sliderId).value;
+  $(inputId).value = v;
+  const svId = 'sv-' + sliderId.replace('slider-', '');
+  const svEl = $(svId);
+  if (svEl) svEl.textContent = inputId.includes('pe') ? `${v}×` : `${v}%`;
+}
+
+function switchPanel(name) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.method-btn').forEach(b => b.classList.remove('active'));
+  $(`panel-${name}`).classList.add('active');
+  const btns = document.querySelectorAll('.method-btn');
+  const map = {lynch:0, dcf:1, combined:2};
+  btns[map[name]].classList.add('active');
+  if (name === 'combined') updateCombined();
+}
+
+function pulsePrice(el) {
+  el.classList.remove('pulse');
+  void el.offsetWidth;
+  el.classList.add('pulse');
+}
+
+// ── Lynch PEG ─────────────────────────────────────────────
+function updateLynch() {
+  const price    = parseFloat($('lynch-price').value) || 0;
+  const eps      = parseFloat($('lynch-eps').value) || 0;
+  const growth   = parseFloat($('lynch-growth').value) || 0;
+
+  $('sv-lynch-growth').textContent = `${growth}%`;
+
+  const fairPrice = eps * growth;
+  const currentPE = eps > 0 ? price / eps : 0;
+  const peg = growth > 0 ? currentPE / growth : 0;
+  const premium = fairPrice > 0 ? ((price - fairPrice) / fairPrice) * 100 : 0;
+
+  // Update display
+  const fpEl = $('lynch-fair-price');
+  fpEl.textContent = fmt(fairPrice);
+  pulsePrice(fpEl);
+
+  $('lynch-peg-val').textContent = peg.toFixed(2);
+  $('lynch-pe').textContent = `${currentPE.toFixed(1)}×`;
+
+  // Breakdown
+  $('bd-eps').textContent = fmt(eps);
+  $('bd-growth').textContent = `${growth}%`;
+  $('bd-pe-fair').textContent = `${growth}×`;
+  $('bd-fair').textContent = fmt(fairPrice);
+  $('bd-current').textContent = fmt(price, '$');
+  $('bd-premium').textContent = fmtPct(premium);
+  $('bd-premium').style.color = premium > 0 ? 'var(--red)' : 'var(--green)';
+
+  // Verdict
+  const v = $('lynch-verdict');
+  v.className = 'verdict';
+  const dot = v.querySelector('.verdict-dot');
+  const span = v.querySelector('span');
+  if (peg < 0.5) {
+    v.classList.add('buy'); span.textContent = '严重低估 · 积极买入';
+  } else if (peg < 1) {
+    v.classList.add('buy'); span.textContent = `低估 · PEG = ${peg.toFixed(2)}`;
+  } else if (peg < 1.5) {
+    v.classList.add('hold'); span.textContent = `合理估值 · PEG = ${peg.toFixed(2)}`;
+  } else if (peg < 2) {
+    v.classList.add('hold'); span.textContent = `略贵 · PEG = ${peg.toFixed(2)}`;
+  } else {
+    v.classList.add('overvalued'); span.textContent = `偏贵 · PEG = ${peg.toFixed(2)}`;
+  }
+
+  // Range bar
+  const low = fairPrice * 0.7;
+  const high = fairPrice * 1.5;
+  const range = high - low;
+  let pct = range > 0 ? Math.max(0, Math.min(100, ((price - low) / range) * 100)) : 50;
+  $('lynch-range-fill').style.width = `${Math.min(pct, 100)}%`;
+  $('lynch-range-marker').style.left = `${pct}%`;
+  $('lynch-bar-low').textContent = fmt(low);
+  $('lynch-bar-high').textContent = fmt(high);
+}
+
+// ── DCF ───────────────────────────────────────────────────
+// Compute intrinsic value given a growth rate
+function computeDCFValue(eps, growthRate, discount, years, terminalPE) {
+  const g = growthRate / 100;
+  const d = discount / 100;
+  let futureEPS = eps;
+  let pv = 0;
+  for (let i = 1; i <= years; i++) {
+    futureEPS *= (1 + g);
+    pv += futureEPS / Math.pow(1 + d, i);
+  }
+  // Terminal value: final year EPS × terminalPE, discounted back
+  const terminalValue = futureEPS * terminalPE / Math.pow(1 + d, years);
+  return pv + terminalValue;
+}
+
+// Solve for implied growth rate via binary search
+function solveImpliedGrowth(price, eps, discount, years, terminalPE) {
+  let lo = 0, hi = 80, mid;
+  for (let i = 0; i < 60; i++) {
+    mid = (lo + hi) / 2;
+    const val = computeDCFValue(eps, mid, discount, years, terminalPE);
+    if (val > price) hi = mid; else lo = mid;
+  }
+  return mid;
+}
+
+function updateDCF() {
+  const price      = parseFloat($('dcf-price').value) || 0;
+  const eps        = parseFloat($('dcf-eps').value) || 0;
+  const discount   = parseFloat($('dcf-discount').value) || 10;
+  const terminal   = parseFloat($('dcf-terminal').value) || 3;
+  const years      = parseInt($('dcf-years').value) || 10;
+  const termPE     = parseFloat($('dcf-terminal-pe').value) || 18;
+  const yourGrowth = parseFloat($('dcf-your-growth').value) || 18;
+
+  // Sync slider labels
+  $('sv-dcf-discount').textContent = `${discount}%`;
+  $('sv-dcf-terminal').textContent = `${terminal}%`;
+  $('sv-dcf-terminal-pe').textContent = `${termPE}×`;
+  $('sv-dcf-your-growth').textContent = `${yourGrowth}%`;
+
+  const impliedG = solveImpliedGrowth(price, eps, discount, years, termPE);
+  const bearG    = yourGrowth * 0.7;
+  const baseG    = yourGrowth;
+  const bullG    = yourGrowth * 1.3;
+
+  const bearVal  = computeDCFValue(eps, bearG, discount, years, termPE);
+  const baseVal  = computeDCFValue(eps, baseG, discount, years, termPE);
+  const bullVal  = computeDCFValue(eps, bullG, discount, years, termPE);
+
+  const margin   = baseVal > 0 ? ((baseVal - price) / baseVal) * 100 : 0;
+
+  // Update display
+  const igEl = $('dcf-implied-growth');
+  igEl.textContent = `${impliedG.toFixed(1)}%`;
+  pulsePrice(igEl);
+
+  $('dcf-intrinsic').textContent = fmt(baseVal);
+  $('dcf-bear').textContent = fmt(bearVal);
+  $('dcf-base').textContent = fmt(baseVal);
+  $('dcf-bull').textContent = fmt(bullVal);
+  $('dcf-price-show').textContent = fmt(price, '$');
+  $('dcf-margin').textContent = fmtPct(margin);
+  $('dcf-margin').style.color = margin > 0 ? 'var(--green)' : 'var(--red)';
+
+  // Verdict
+  const v = $('dcf-verdict');
+  v.className = 'verdict';
+  const span = v.querySelector('span');
+  if (impliedG > yourGrowth * 1.3) {
+    v.classList.add('overvalued');
+    span.textContent = `隐含增长(${impliedG.toFixed(1)}%)远超你的预期 · 高风险`;
+  } else if (impliedG > yourGrowth * 1.1) {
+    v.classList.add('hold');
+    span.textContent = `隐含增长(${impliedG.toFixed(1)}%)略高于你的预期`;
+  } else if (impliedG <= yourGrowth) {
+    v.classList.add('buy');
+    span.textContent = `隐含增长(${impliedG.toFixed(1)}%)低于你的预期 · 安全边际充足`;
+  } else {
+    v.classList.add('hold');
+    span.textContent = `隐含增长(${impliedG.toFixed(1)}%)基本符合预期`;
+  }
+}
+
+// ── Combined ──────────────────────────────────────────────
+function updateCombined() {
+  const price    = parseFloat($('comb-price').value) || 0;
+  const eps      = parseFloat($('comb-eps').value) || 0;
+  const growth   = parseFloat($('comb-growth').value) || 18;
+  const discount = parseFloat($('comb-discount').value) || 10;
+
+  $('sv-comb-growth').textContent = `${growth}%`;
+  $('sv-comb-discount').textContent = `${discount}%`;
+
+  const lynchFair = eps * growth;
+  const pe        = eps > 0 ? price / eps : 0;
+  const peg       = growth > 0 ? pe / growth : 0;
+
+  const dcfVal    = computeDCFValue(eps, growth, discount, 10, 18);
+  const impliedG  = solveImpliedGrowth(price, eps, discount, 10, 18);
+
+  const avg       = (lynchFair + dcfVal) / 2;
+  const buyPrice  = avg * 0.85;
+  const gap       = buyPrice > 0 ? ((buyPrice - price) / buyPrice) * 100 : 0;
+
+  $('comb-lynch-price').textContent = fmt(lynchFair);
+  $('comb-lynch-peg').textContent = `PEG ${peg.toFixed(2)}`;
+  $('comb-dcf-price').textContent = fmt(dcfVal);
+  $('comb-dcf-implied').textContent = `隐含增长 ${impliedG.toFixed(1)}%`;
+  $('comb-conservative').textContent = fmt(buyPrice);
+
+  $('comb-b-lynch').textContent = fmt(lynchFair);
+  $('comb-b-dcf').textContent = fmt(dcfVal);
+  $('comb-b-avg').textContent = fmt(avg);
+  $('comb-b-buy').textContent = fmt(buyPrice);
+  $('comb-b-price').textContent = fmt(price, '$');
+  $('comb-b-gap').textContent = fmtPct(gap);
+  $('comb-b-gap').style.color = gap > 0 ? 'var(--green)' : 'var(--red)';
+
+  // Conclusion text
+  const pctAboveAvg = avg > 0 ? ((price - avg) / avg) * 100 : 0;
+  let conc, vcls;
+  if (price <= buyPrice) {
+    conc = `当前价格低于建议买入价，双框架均显示安全边际充足。`;
+    vcls = 'buy';
+  } else if (price <= avg) {
+    conc = `股价低于两法均值，具备一定安全边际，可分批建仓。`;
+    vcls = 'buy';
+  } else if (pctAboveAvg < 20) {
+    conc = `股价略高于估值均值 ${pctAboveAvg.toFixed(0)}%，仍在可接受区间，等待回调更佳。`;
+    vcls = 'hold';
+  } else {
+    conc = `股价明显高于双框架估值，建议等待回调至买入价后再操作。`;
+    vcls = 'overvalued';
+  }
+
+  $('comb-conclusion').textContent = conc;
+  const verd = $('comb-verdict');
+  verd.className = `verdict ${vcls}`;
+  const labels = {buy:'具备安全边际', hold:'持有观望', overvalued:'等待更好价格'};
+  verd.querySelector('span').textContent = labels[vcls];
+}
+
+// ── Copy result ────────────────────────────────────────────
+function copyResult(mode) {
+  let text = '';
+  if (mode === 'lynch') {
+    const price = $('lynch-price').value;
+    const fair  = $('lynch-fair-price').textContent;
+    const peg   = $('lynch-peg-val').textContent;
+    text = `【乌龟美股 · 林奇估值】\n当前价格：$${price}\n林奇合理价：${fair}\nPEG：${peg}\n${new Date().toLocaleDateString('zh-CN')}`;
+  } else if (mode === 'dcf') {
+    const price   = $('dcf-price').value;
+    const implied = $('dcf-implied-growth').textContent;
+    const base    = $('dcf-intrinsic').textContent;
+    text = `【乌龟美股 · 反向DCF】\n当前价格：$${price}\n市场隐含增长率：${implied}\nDCF内在价值：${base}\n${new Date().toLocaleDateString('zh-CN')}`;
+  } else {
+    const price = $('comb-price').value;
+    const lynch = $('comb-lynch-price').textContent;
+    const dcf   = $('comb-dcf-price').textContent;
+    const buy   = $('comb-conservative').textContent;
+    text = `【乌龟美股 · 综合估值】\n当前价格：$${price}\n林奇合理价：${lynch}\nDCF内在价值：${dcf}\n建议买入价：${buy}\n${new Date().toLocaleDateString('zh-CN')}`;
+  }
+  navigator.clipboard.writeText(text).then(() => {
+    const btns = document.querySelectorAll('.share-btn');
+    btns.forEach(b => { b.classList.add('copied'); b.textContent = '✓ 已复制'; });
+    setTimeout(() => btns.forEach(b => { b.classList.remove('copied'); b.textContent = '📋 复制结果'; }), 2000);
+  }).catch(() => {
+    prompt('复制以下内容：', text);
+  });
+}
+
+// ── Init ──────────────────────────────────────────────────
+updateLynch();
+updateDCF();
+updateCombined();
+</script>
+</body>
+</html>
